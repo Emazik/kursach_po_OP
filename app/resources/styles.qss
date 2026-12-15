@@ -1,2 +1,256 @@
-/* Стили приложения movie-top500. */
-/* TODO: оформить тему интерфейса. */
+/* Тёмная тема приложения movie-top500. */
+
+QWidget {
+    color: #e6e8ee;
+}
+
+QMainWindow, QDialog {
+    background: #14161b;
+}
+
+#centralWidget, #contentArea {
+    background: #14161b;
+}
+
+QToolTip {
+    background: #2b303b;
+    color: #f2f4f8;
+    border: 1px solid #3a4050;
+    padding: 4px;
+}
+
+#filterPanel {
+    background: #1c1f26;
+    border-right: 1px solid #2b2f3a;
+}
+
+#panelTitle {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+#pageTitle {
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+#dialogTitle {
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+#sectionTitle {
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 600;
+    margin-top: 4px;
+}
+
+#fieldLabel, #movieOriginal, #hintLabel {
+    color: #aab0bd;
+    font-size: 12px;
+}
+
+#countLabel, #pageLabel {
+    color: #9aa0aa;
+    font-size: 13px;
+}
+
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    background: #252932;
+    color: #e6e8ee;
+    border: 1px solid #343a48;
+    border-radius: 6px;
+    padding: 6px 8px;
+    selection-background-color: #3f6fa8;
+    selection-color: #ffffff;
+}
+
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border-color: #e8a33d;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
+}
+
+QComboBox QAbstractItemView {
+    background: #252932;
+    color: #e6e8ee;
+    border: 1px solid #343a48;
+    selection-background-color: #3a4152;
+    outline: 0;
+}
+
+QCheckBox {
+    color: #d7dae2;
+    spacing: 8px;
+}
+
+QPushButton {
+    background: #2a2f3a;
+    color: #e6e8ee;
+    border: 1px solid #3a4050;
+    border-radius: 6px;
+    padding: 7px 14px;
+}
+
+QPushButton:hover {
+    background: #343b49;
+    border-color: #e8a33d;
+}
+
+QPushButton:pressed {
+    background: #20242d;
+}
+
+QPushButton:disabled {
+    color: #5c6270;
+    background: #20232a;
+    border-color: #2a2e38;
+}
+
+#secondaryButton, #pagerButton {
+    min-height: 28px;
+}
+
+#dialogFavoriteButton {
+    min-width: 150px;
+    font-weight: 600;
+}
+
+#dialogFavoriteButton:checked {
+    background: #3d2f17;
+    border-color: #e8a33d;
+    color: #ffc857;
+}
+
+QScrollArea {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea > QWidget > QWidget {
+    background: transparent;
+}
+
+QScrollBar:vertical {
+    background: #171a20;
+    width: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: #3a4050;
+    border-radius: 5px;
+    min-height: 30px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #4a5265;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+#movieCard {
+    background: #1f232c;
+    border: 1px solid #2b303b;
+    border-radius: 10px;
+}
+
+#movieCard:hover {
+    background: #262b36;
+    border-color: #e8a33d;
+}
+
+#posterLabel, #dialogPoster {
+    background: #252830;
+    border-radius: 6px;
+}
+
+#movieTitle {
+    color: #f2f4f8;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#movieMeta {
+    color: #9aa0aa;
+    font-size: 12px;
+}
+
+#ownRating {
+    color: #ffc857;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#userRating {
+    color: #7ec8ff;
+    font-size: 12px;
+}
+
+#cardFavoriteButton {
+    background: transparent;
+    border: none;
+    color: #ffc857;
+    font-size: 18px;
+    padding: 0;
+}
+
+#cardFavoriteButton:hover {
+    color: #ffffff;
+}
+
+#ratingBadge {
+    background: #232732;
+    border: 1px solid #303542;
+    border-radius: 8px;
+    padding: 8px;
+    color: #d7dae2;
+    font-size: 12px;
+}
+
+#description {
+    background: #1b1e25;
+    border: 1px solid #2b2f3a;
+    border-radius: 8px;
+    color: #d7dae2;
+    padding: 8px;
+}
+
+#castList {
+    background: #1b1e25;
+    border: 1px solid #2b2f3a;
+    border-radius: 8px;
+    color: #e6e8ee;
+    padding: 4px;
+}
+
+#castList::item {
+    padding: 5px 6px;
+    border-radius: 4px;
+}
+
+#castList::item:selected {
+    background: #343b49;
+}
+
+#trailerPlaceholder {
+    background: #15171c;
+    color: #9aa0aa;
+    border: 1px dashed #3a4050;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+#emptyState {
+    color: #9aa0aa;
+    font-size: 15px;
+}

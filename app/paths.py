@@ -31,6 +31,14 @@ def get_posters_dir() -> Path:
     return get_data_dir() / "posters"
 
 
+def get_resources_dir() -> Path:
+    """Папка ресурсов UI: ``app/resources`` рядом с проектом или в ``_MEIPASS``."""
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        return base / "app" / "resources"
+    return Path(__file__).resolve().parent / "resources"
+
+
 def get_user_data_dir() -> Path:
     """Пользовательская папка ``%APPDATA%\\MovieTop500`` (создаётся при вызове)."""
     appdata = os.environ.get("APPDATA")
