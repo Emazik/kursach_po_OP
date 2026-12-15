@@ -1,0 +1,179 @@
+"""Smoke-тесты интерфейса PySide6 (запускаются без показа окон)."""
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication, QWidget
+
+from app.models.repository import MovieRepository
+from app.models.user_repository import UserRepository
+from app.services.image_cache import ImageCache
+from app.ui.actor_dialog import ActorDialog
+from app.ui.filter_panel import FilterPanel
+from app.ui.main_window import MainWindow
+from app.ui.movie_card import MovieCardWidget
+from app.ui.movie_dialog import MovieDialog
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    yield app
+
+
+def _cards(window: MainWindow) -> list[MovieCardWidget]:
+    return window.findChildren(MovieCardWidget)
+
+
+def test_filter_panel_build_filter(qapp, db_path):
+    with MovieRepository(db_path) as movie_repo:
+        panel = FilterPanel(movie_repo)
+        panel.search_edit.setText("матрица")
+        panel.rating_spin.setValue(8.0)
+        panel.sort_combo.setCurrentIndex(
+            panel.sort_combo.findData("year_desc")
+        )
+        panel.year_from_spin.setValue(1990)
+        panel.year_to_spin.setValue(2000)
+        panel.favorites_checkbox.setChecked(True)
+
+        filters = panel.build_filter(page=2, limit=10)
+        assert filters.query == "матрица"
+        assert filters.min_rating == pytest.approx(8.0)
+        assert filters.sort == "year_desc"
+        assert filters.year_from == 1990
+        assert filters.year_to == 2000
+        assert filters.page == 2
+        assert filters.limit == 10
+        assert filters.favorites_only is True
+
+        panel.reset_button.click()
+        reset = panel.build_filter()
+        assert reset.query == ""
+        assert reset.genre_id is None
+        assert reset.year_from is None
+        assert reset.year_to is None
+        assert reset.min_rating is None
+        assert reset.actor_id is None
+        assert reset.sort == "own_rating_desc"
+        assert reset.favorites_only is False
+
+
+def test_main_window_catalog_search_actor_and_favorites(qapp, db_path, tmp_path):
+    movie_repo = MovieRepository(db_path)
+    user_repo = UserRepository(tmp_path / "user.db")
+    try:
+        window = MainWindow(movie_repo, user_repo)
+        assert len(_cards(window)) == 4
+        assert window.count_label.text() == "Найдено фильмов: 4"
+
+        # Поиск по названию.
+        window.filter_panel.search_edit.setText("Матрица")
+        qapp.processEvents()
+        cards = _cards(window)
+        assert [card.movie.title_ru for card in cards] == ["Матрица"]
+
+        # Сброс фильтров.
+        window.filter_panel.reset_button.click()
+        qapp.processEvents()
+        assert len(_cards(window)) == 4
+
+        # Поиск по актёру (Иван Петров снялся в «Начале» и «Матрице»).
+        window.filter_panel._on_actor_text_edited("Иван")
+        qapp.processEvents()
+        assert {card.movie.title_ru for card in _cards(window)} == {
+            "Начало",
+            "Матрица",
+        }
+
+        # Фильтр «Только избранное».
+        window.filter_panel.reset_button.click()
+        user_repo.add_favorite(1)
+        window.filter_panel.favorites_checkbox.setChecked(True)
+        qapp.processEvents()
+        cards = _cards(window)
+        assert [card.movie.id for card in cards] == [1]
+
+        window.close()
+    finally:
+        movie_repo.close()
+        user_repo.close()
+
+
+def test_movie_dialog_favorite_and_rating(qapp, db_path, tmp_path, monkeypatch):
+    class DummyTrailer(QWidget):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.video_id = None
+
+        def set_trailer(self, youtube_id):
+            self.video_id = youtube_id
+
+    monkeypatch.setattr("app.ui.movie_dialog.TrailerWidget", DummyTrailer)
+
+    movie_repo = MovieRepository(db_path)
+    user_repo = UserRepository(tmp_path / "user.db")
+    try:
+        dialog = MovieDialog(1, movie_repo, user_repo, ImageCache())
+        assert dialog.windowTitle() == "Матрица"
+        assert dialog.favorite_button.isChecked() is False
+        assert dialog.trailer_widget.video_id == "vKQi3bBA1y8"
+
+        dialog.favorite_button.click()
+        assert user_repo.is_favorite(1) is True
+        assert "В избранном" in dialog.favorite_button.text()
+
+        dialog.favorite_button.click()
+        assert user_repo.is_favorite(1) is False
+
+        index_8 = dialog.rating_combo.findData(8)
+        assert index_8 >= 0
+        dialog.rating_combo.setCurrentIndex(index_8)
+        assert user_repo.get_rating(1) == 8
+
+        dialog.rating_combo.setCurrentIndex(0)
+        assert user_repo.get_rating(1) is None
+        dialog.close()
+    finally:
+        movie_repo.close()
+        user_repo.close()
+
+
+def test_movie_dialog_missing_movie(qapp, db_path, tmp_path):
+    movie_repo = MovieRepository(db_path)
+    user_repo = UserRepository(tmp_path / "user.db")
+    try:
+        dialog = MovieDialog(999, movie_repo, user_repo, ImageCache())
+        assert dialog.windowTitle() == "Фильм не найден"
+        dialog.close()
+    finally:
+        movie_repo.close()
+        user_repo.close()
+
+
+def test_actor_dialog_filmography(qapp, db_path, tmp_path):
+    movie_repo = MovieRepository(db_path)
+    user_repo = UserRepository(tmp_path / "user.db")
+    try:
+        dialog = ActorDialog(movie_repo, user_repo, ImageCache(), 1)
+        assert dialog.windowTitle() == "Актёр — Иван Петров"
+        assert dialog.films_list.count() == 2
+        dialog.close()
+    finally:
+        movie_repo.close()
+        user_repo.close()
+
+
+def test_image_cache_placeholder_and_memory_cache(qapp):
+    cache = ImageCache()
+    first = cache.get_poster(None, 80, 120)
+    second = cache.get_poster(None, 80, 120)
+    assert not first.isNull()
+    assert first.width() == 80 and first.height() == 120
+    assert first is second
+    assert cache.resolve_poster_path(None) is None
