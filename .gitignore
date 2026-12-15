@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Сборка PyInstaller
+build/
+dist/
+*.exe
+
+# Данные, которые не должны попадать в git
+data/*.db
+data/raw/*
+!data/raw/.gitignore
+data/posters/*
+!data/posters/.gitignore
+
+# ОС и IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
