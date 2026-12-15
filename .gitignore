@@ -11,12 +11,10 @@ build/
 dist/
 *.exe
 
-# Данные, которые не должны попадать в git
-data/*.db
+# Сырые данные не храним в git; movies.db и постеры — часть поставки
 data/raw/*
 !data/raw/.gitignore
-data/posters/*
-!data/posters/.gitignore
+data/posters/*.tmp
 
 # ОС и IDE
 .DS_Store
