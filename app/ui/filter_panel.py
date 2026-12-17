@@ -166,6 +166,7 @@ class FilterPanel(QWidget):
         self.favorites_checkbox.stateChanged.connect(self._emit)
         self.reset_button.clicked.connect(self.reset_filters)
         self.actor_edit.textEdited.connect(self._on_actor_text_edited)
+        self.actor_edit.textChanged.connect(self._on_actor_text_changed)
         self.actor_completer.activated[str].connect(self._on_actor_activated)
 
     # ------------------------------------------------------------------
@@ -234,6 +235,16 @@ class FilterPanel(QWidget):
             self.filtersChanged.emit()
         if text.strip() and self._actor_model.stringList():
             self.actor_completer.complete()
+
+    def _on_actor_text_changed(self, text: str) -> None:
+        """Сбросить выбранного актёра при очистке поля (в т.ч. кнопкой ×)."""
+        if self._resetting or text.strip():
+            return
+        if self._actor_id is not None or self._actor_map:
+            self._actor_id = None
+            self._actor_map.clear()
+            self._actor_model.setStringList([])
+            self.filtersChanged.emit()
 
     def _on_actor_activated(self, label: str) -> None:
         person = self._actor_map.get(label)

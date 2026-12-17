@@ -115,12 +115,16 @@ def test_main_window_catalog_search_actor_and_favorites(qapp, db_path, tmp_path)
         assert len(_cards(window)) == 4
 
         # Поиск по актёру (Иван Петров снялся в «Начале» и «Матрице»).
+        window.filter_panel.actor_edit.setText("Иван")
         window.filter_panel._on_actor_text_edited("Иван")
         qapp.processEvents()
         assert {card.movie.title_ru for card in _cards(window)} == {
             "Начало",
             "Матрица",
         }
+        window.filter_panel.actor_edit.clear()
+        qapp.processEvents()
+        assert len(_cards(window)) == 4
 
         # Фильтр «Только избранное».
         window.filter_panel.reset_button.click()
