@@ -4,7 +4,16 @@
 """
 from __future__ import annotations
 
+import os
 import sys
+
+if os.environ.get("DSH_SHELL") == "1":
+    # Chromium в песочнице DSH не запускается в обычном режиме.
+    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+    os.environ.setdefault(
+        "QTWEBENGINE_CHROMIUM_FLAGS",
+        "--no-sandbox --disable-gpu --single-process",
+    )
 
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox

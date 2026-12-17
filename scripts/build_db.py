@@ -79,6 +79,18 @@ def load_top500_positions(path: Path | None = None) -> dict[int, int]:
     }
 
 
+def load_excluded_ids(path: Path | None = None) -> set[int]:
+    """ID Кинопоиска, которые нужно исключить из базы (дубли и т.п.)."""
+    path = path or (ROOT / "data" / "seed" / "excluded_movies.json")
+    if not path.exists():
+        return set()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return {int(item) for item in payload.get("kinopoisk_ids", [])}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return set()
+
+
 def load_films(films_dir: Path = FILMS_DIR) -> list[dict[str, Any]]:
     films: list[dict[str, Any]] = []
     for path in films_dir.glob("*.json"):
@@ -93,6 +105,12 @@ def load_films(films_dir: Path = FILMS_DIR) -> list[dict[str, Any]]:
             int(film.get("kinopoisk_id", 0)),
         )
     )
+    excluded = load_excluded_ids()
+    if excluded:
+        films = [
+            film for film in films
+            if int(film.get("kinopoisk_id", 0)) not in excluded
+        ]
     return films
 
 

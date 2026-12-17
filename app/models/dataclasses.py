@@ -29,6 +29,7 @@ class MovieFilter:
 
     query: str = ""
     genre_id: int | None = None
+    genre_ids: tuple[int, ...] = ()
     year_from: int | None = None
     year_to: int | None = None
     min_rating: float | None = None

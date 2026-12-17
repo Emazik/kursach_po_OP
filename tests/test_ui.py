@@ -6,6 +6,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from app.models.repository import MovieRepository
@@ -34,7 +36,10 @@ def test_filter_panel_build_filter(qapp, db_path):
     with MovieRepository(db_path) as movie_repo:
         panel = FilterPanel(movie_repo)
         panel.search_edit.setText("матрица")
-        panel.rating_spin.setValue(8.0)
+        for row in range(panel.genre_list.count()):
+            item = panel.genre_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) in (1, 3):
+                item.setCheckState(Qt.CheckState.Checked)
         panel.sort_combo.setCurrentIndex(
             panel.sort_combo.findData("year_desc")
         )
@@ -44,24 +49,39 @@ def test_filter_panel_build_filter(qapp, db_path):
 
         filters = panel.build_filter(page=2, limit=10)
         assert filters.query == "матрица"
-        assert filters.min_rating == pytest.approx(8.0)
+        assert filters.genre_id is None
+        assert filters.genre_ids == (1, 3)
+        assert filters.min_rating is None
         assert filters.sort == "year_desc"
         assert filters.year_from == 1990
         assert filters.year_to == 2000
         assert filters.page == 2
         assert filters.limit == 10
         assert filters.favorites_only is True
+        assert "#000000" in panel.actor_completer.popup().styleSheet()
+
+        # При клике по «Любой» текст исчезает, чтобы можно было сразу ввести год.
+        spin = panel.year_from_spin
+        spin.setValue(0)
+        spin.restore_placeholder()
+        assert spin.lineEdit().text() == "Любой"
+        panel.show()
+        qapp.processEvents()
+        QTest.mouseClick(spin.lineEdit(), Qt.MouseButton.LeftButton)
+        assert spin.lineEdit().text() == ""
 
         panel.reset_button.click()
         reset = panel.build_filter()
         assert reset.query == ""
         assert reset.genre_id is None
+        assert reset.genre_ids == ()
         assert reset.year_from is None
         assert reset.year_to is None
         assert reset.min_rating is None
         assert reset.actor_id is None
         assert reset.sort == "own_rating_desc"
         assert reset.favorites_only is False
+        assert spin.lineEdit().text() == "Любой"
 
 
 def test_main_window_catalog_search_actor_and_favorites(qapp, db_path, tmp_path):
@@ -79,6 +99,17 @@ def test_main_window_catalog_search_actor_and_favorites(qapp, db_path, tmp_path)
         assert [card.movie.title_ru for card in cards] == ["Матрица"]
 
         # Сброс фильтров.
+        window.filter_panel.reset_button.click()
+        qapp.processEvents()
+        assert len(_cards(window)) == 4
+
+        # Множественный выбор жанров: (1, 3) -> фильмы 1, 2, 3 (OR).
+        for row in range(window.filter_panel.genre_list.count()):
+            item = window.filter_panel.genre_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) in (1, 3):
+                item.setCheckState(Qt.CheckState.Checked)
+        qapp.processEvents()
+        assert {card.movie.id for card in _cards(window)} == {1, 2, 3}
         window.filter_panel.reset_button.click()
         qapp.processEvents()
         assert len(_cards(window)) == 4

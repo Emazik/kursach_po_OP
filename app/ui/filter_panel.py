@@ -1,15 +1,17 @@
-"""Панель фильтров (жанр, год, рейтинг и т.п.)."""
+"""Панель фильтров (жанры, год, поиск по актёру и сортировка)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QStringListModel, Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QCompleter,
-    QDoubleSpinBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -31,6 +33,38 @@ SORT_OPTIONS: tuple[tuple[str, str], ...] = (
 )
 
 
+class YearSpinBox(QSpinBox):
+    """SpinBox с текстом «Любой», который исчезает при клике/фокусе."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setSpecialValueText("Любой")
+        self.setKeyboardTracking(False)
+
+    def _clear_placeholder(self) -> None:
+        if self.value() == self.minimum() and self.specialValueText():
+            self.lineEdit().clear()
+
+    def restore_placeholder(self) -> None:
+        if self.value() == self.minimum() and self.specialValueText():
+            self.lineEdit().setText(self.specialValueText())
+
+    def mousePressEvent(self, event) -> None:  # type: ignore[override]
+        super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            if self.lineEdit().geometry().contains(pos):
+                self._clear_placeholder()
+
+    def focusInEvent(self, event) -> None:  # type: ignore[override]
+        super().focusInEvent(event)
+        self._clear_placeholder()
+
+    def focusOutEvent(self, event) -> None:  # type: ignore[override]
+        super().focusOutEvent(event)
+        self.restore_placeholder()
+
+
 class FilterPanel(QWidget):
     """Левая панель фильтров каталога."""
 
@@ -48,8 +82,8 @@ class FilterPanel(QWidget):
         self.setFixedWidth(280)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 20, 18, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(10)
 
         title = QLabel("Фильтры", self)
         title.setObjectName("panelTitle")
@@ -60,11 +94,22 @@ class FilterPanel(QWidget):
         self.search_edit.setClearButtonEnabled(True)
         layout.addWidget(self._field("Поиск по названию", self.search_edit))
 
-        self.genre_combo = QComboBox(self)
-        self.genre_combo.addItem("Все жанры", None)
+        # Множественный выбор жанров галочками.
+        self.genre_list = QListWidget(self)
+        self.genre_list.setObjectName("genreList")
+        self.genre_list.setFixedHeight(132)
+        self.genre_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.genre_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.genre_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         for genre in self._repository.get_genres():
-            self.genre_combo.addItem(genre.name, genre.id)
-        layout.addWidget(self._field("Жанр", self.genre_combo))
+            item = QListWidgetItem(genre.name)
+            item.setData(Qt.ItemDataRole.UserRole, genre.id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.genre_list.addItem(item)
+        layout.addWidget(self._field("Жанры (можно несколько)", self.genre_list))
 
         self.year_from_spin = self._make_year_spin()
         self.year_to_spin = self._make_year_spin()
@@ -78,14 +123,6 @@ class FilterPanel(QWidget):
         years_layout.addWidget(self.year_to_spin, 1)
         layout.addWidget(self._field("Год выпуска", years_host))
 
-        self.rating_spin = QDoubleSpinBox(self)
-        self.rating_spin.setRange(0.0, 10.0)
-        self.rating_spin.setDecimals(1)
-        self.rating_spin.setSingleStep(0.1)
-        self.rating_spin.setSpecialValueText("Любой")
-        self.rating_spin.setValue(0.0)
-        layout.addWidget(self._field("Минимальный рейтинг", self.rating_spin))
-
         self.actor_edit = QLineEdit(self)
         self.actor_edit.setPlaceholderText("Начните вводить имя...")
         self.actor_edit.setClearButtonEnabled(True)
@@ -94,6 +131,14 @@ class FilterPanel(QWidget):
         self.actor_completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.actor_completer.setCompletionMode(
             QCompleter.CompletionMode.PopupCompletion
+        )
+        # Popup QCompleter не наследует тему QSS должным образом: задаём
+        # белый фон и чёрный шрифт явно, чтобы подсказки были хорошо видны.
+        self.actor_completer.popup().setStyleSheet(
+            "QListView { background-color: #ffffff; color: #000000; "
+            "border: 1px solid #343a48; outline: 0; }"
+            "QListView::item { color: #000000; padding: 4px 6px; }"
+            "QListView::item:selected { background: #dbeafe; color: #000000; }"
         )
         self.actor_edit.setCompleter(self.actor_completer)
         layout.addWidget(self._field("Поиск по актёру", self.actor_edit))
@@ -113,11 +158,10 @@ class FilterPanel(QWidget):
         layout.addWidget(self.reset_button)
         layout.addStretch(1)
 
+        self.genre_list.itemChanged.connect(self._emit)
         self.search_edit.textChanged.connect(self._emit)
-        self.genre_combo.currentIndexChanged.connect(self._emit)
         self.year_from_spin.valueChanged.connect(self._emit)
         self.year_to_spin.valueChanged.connect(self._emit)
-        self.rating_spin.valueChanged.connect(self._emit)
         self.sort_combo.currentIndexChanged.connect(self._emit)
         self.favorites_checkbox.stateChanged.connect(self._emit)
         self.reset_button.clicked.connect(self.reset_filters)
@@ -138,11 +182,10 @@ class FilterPanel(QWidget):
         box.addWidget(widget)
         return host
 
-    def _make_year_spin(self) -> QSpinBox:
-        spin = QSpinBox(self)
+    def _make_year_spin(self) -> YearSpinBox:
+        spin = YearSpinBox(self)
         _, max_year = self._repository.get_years_range()
         spin.setRange(0, max(max_year, 2100) + 1)
-        spin.setSpecialValueText("Любой")
         spin.setValue(0)
         return spin
 
@@ -200,14 +243,26 @@ class FilterPanel(QWidget):
         self.actor_edit.setText(label)
         self.filtersChanged.emit()
 
+    def selected_genre_ids(self) -> tuple[int, ...]:
+        result: list[int] = []
+        for row in range(self.genre_list.count()):
+            item = self.genre_list.item(row)
+            if item.checkState() == Qt.CheckState.Checked:
+                genre_id = item.data(Qt.ItemDataRole.UserRole)
+                if genre_id is not None:
+                    result.append(int(genre_id))
+        return tuple(sorted(result))
+
     def reset_filters(self) -> None:
         self._resetting = True
         try:
             self.search_edit.clear()
-            self.genre_combo.setCurrentIndex(0)
+            for row in range(self.genre_list.count()):
+                self.genre_list.item(row).setCheckState(Qt.CheckState.Unchecked)
             self.year_from_spin.setValue(0)
             self.year_to_spin.setValue(0)
-            self.rating_spin.setValue(0.0)
+            self.year_from_spin.restore_placeholder()
+            self.year_to_spin.restore_placeholder()
             self.sort_combo.setCurrentIndex(0)
             self.favorites_checkbox.setChecked(False)
             self.actor_edit.clear()
@@ -225,13 +280,13 @@ class FilterPanel(QWidget):
         return self._actor_id
 
     def build_filter(self, *, page: int = 1, limit: int = 50) -> MovieFilter:
-        rating = round(self.rating_spin.value(), 1)
         return MovieFilter(
             query=self.search_edit.text().strip(),
-            genre_id=self.genre_combo.currentData(),
+            genre_id=None,
+            genre_ids=self.selected_genre_ids(),
             year_from=self.year_from_spin.value() or None,
             year_to=self.year_to_spin.value() or None,
-            min_rating=rating if rating > 0 else None,
+            min_rating=None,
             actor_id=self._actor_id,
             sort=self.sort_combo.currentData() or DEFAULT_SORT,
             page=page,

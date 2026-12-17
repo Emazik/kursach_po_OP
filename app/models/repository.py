@@ -77,12 +77,19 @@ class MovieRepository:
                 "OR normalize(m.title_original) LIKE ? ESCAPE '\\')"
             )
             params.extend([pattern, pattern])
+        genre_ids: list[int] = []
         if filters.genre_id is not None:
+            genre_ids.append(filters.genre_id)
+        for genre_id in filters.genre_ids:
+            if genre_id is not None and genre_id not in genre_ids:
+                genre_ids.append(genre_id)
+        if genre_ids:
+            placeholders = ", ".join("?" for _ in genre_ids)
             conditions.append(
                 "EXISTS (SELECT 1 FROM movie_genres mg "
-                "WHERE mg.movie_id = m.id AND mg.genre_id = ?)"
+                f"WHERE mg.movie_id = m.id AND mg.genre_id IN ({placeholders}))"
             )
-            params.append(filters.genre_id)
+            params.extend(genre_ids)
         if filters.year_from is not None:
             conditions.append("m.year >= ?")
             params.append(filters.year_from)
