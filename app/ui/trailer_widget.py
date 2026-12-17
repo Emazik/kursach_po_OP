@@ -2,22 +2,22 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
-_YOUTUBE_PROFILE_CONFIGURED = False
-_YOUTUBE_INTERCEPTOR = None
+from app.paths import get_resources_dir
+
+# Базовый URL страницы не должен быть youtube.com: иначе YouTube
+# отклоняет iframe-встраивание (ошибка 152-4), поэтому используем
+# нейтральный origin приложения.
+TRAILER_BASE_URL = "https://movie-top500.local/"
 
 
 class TrailerWidget(QWidget):
-    """Показывает страницу трейлера YouTube во встроенном ``QWebEngineView``.
-
-    Встраиваемый iframe YouTube в QtWebEngine возвращает ошибку 152-4
-    (несовпадение origin/Referer), поэтому используется обычная страница
-    просмотра YouTube. Для неё выставляется User-Agent Chrome и Referer.
-    """
+    """Встраивает YouTube-плеер через локальный HTML-шаблон ``trailer.html``."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -72,8 +72,7 @@ class TrailerWidget(QWidget):
         QWebEngineView, QWebEngineSettings = webengine
         if self._view is None:
             self._view = QWebEngineView(self)
-            self._view.setMinimumHeight(400)
-            self._view.setObjectName("trailerView")
+            self._view.setMinimumHeight(360)
             settings = self._view.settings()
             settings.setAttribute(
                 QWebEngineSettings.WebAttribute.JavascriptEnabled, True
@@ -90,9 +89,9 @@ class TrailerWidget(QWidget):
                 pass
             self._layout.insertWidget(0, self._view, 1)
 
-        self._view.load(
-            QUrl(f"https://www.youtube.com/watch?v={self._video_id}&hl=ru")
-        )
+        template = self._load_template()
+        html = template.replace("{{VIDEO_ID}}", self._video_id)
+        self._view.setHtml(html, QUrl(TRAILER_BASE_URL))
         self._view.show()
         self._placeholder.hide()
         self._open_button.show()
@@ -115,48 +114,28 @@ class TrailerWidget(QWidget):
                 "--no-sandbox --disable-gpu --single-process",
             )
         try:
-            from PySide6.QtWebEngineCore import (
-                QWebEngineProfile,
-                QWebEngineSettings,
-                QWebEngineUrlRequestInterceptor,
-            )
+            from PySide6.QtWebEngineCore import QWebEngineSettings
             from PySide6.QtWebEngineWidgets import QWebEngineView
+
+            return QWebEngineView, QWebEngineSettings
         except Exception:  # pragma: no cover - зависит от установленного пакета
             return None
-
-        TrailerWidget._configure_youtube_profile(
-            QWebEngineProfile, QWebEngineUrlRequestInterceptor
-        )
-        return QWebEngineView, QWebEngineSettings
-
-    @staticmethod
-    def _configure_youtube_profile(profile_cls, interceptor_cls) -> None:
-        global _YOUTUBE_PROFILE_CONFIGURED, _YOUTUBE_INTERCEPTOR
-        if _YOUTUBE_PROFILE_CONFIGURED:
-            return
-        profile = profile_cls.defaultProfile()
-        profile.setHttpUserAgent(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/140.0.0.0 Safari/537.36"
-        )
-
-        class _YouTubeRefererInterceptor(interceptor_cls):
-            def interceptRequest(self, info):  # noqa: N802 - Qt API
-                host = info.requestUrl().host().lower()
-                if (
-                    host.endswith("youtube.com")
-                    or host.endswith("youtube-nocookie.com")
-                    or host.endswith("googlevideo.com")
-                ):
-                    info.setHttpHeader(b"Referer", b"https://www.youtube.com/")
-
-        _YOUTUBE_INTERCEPTOR = _YouTubeRefererInterceptor(profile)
-        profile.setUrlRequestInterceptor(_YOUTUBE_INTERCEPTOR)
-        _YOUTUBE_PROFILE_CONFIGURED = True
 
     def _open_external(self) -> None:
         if self._video_id:
             QDesktopServices.openUrl(
                 QUrl(f"https://www.youtube.com/watch?v={self._video_id}")
+            )
+
+    @staticmethod
+    def _load_template() -> str:
+        path: Path = get_resources_dir() / "trailer.html"
+        try:
+            return path.read_text(encoding="utf-8")
+        except OSError:
+            return (
+                "<!DOCTYPE html><html><body style='margin:0;background:#000'>"
+                "<iframe width='100%' height='100%' frameborder='0' "
+                "src='https://www.youtube.com/embed/{{VIDEO_ID}}?rel=0&autoplay=0' "
+                "allowfullscreen></iframe></body></html>"
             )
