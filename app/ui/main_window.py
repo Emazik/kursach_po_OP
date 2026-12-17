@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 from math import ceil
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -32,6 +32,7 @@ class MainWindow(QMainWindow):
 
     PAGE_SIZE = 24
     GRID_COLUMNS = 4
+    GRID_ROWS = 6
 
     def __init__(
         self,
@@ -49,6 +50,9 @@ class MainWindow(QMainWindow):
         self.current_page = 1
         self.total_pages = 1
         self.total_films = 0
+        self._grid_columns = self.GRID_COLUMNS
+        self._page_size = self.PAGE_SIZE
+        self._configured_columns = 0
 
         self.setWindowTitle("Топ-500 фильмов")
         self.resize(1340, 880)
@@ -100,8 +104,9 @@ class MainWindow(QMainWindow):
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setHorizontalSpacing(16)
         self.grid.setVerticalSpacing(16)
-        self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll_area.setWidget(grid_host)
+        self.scroll_area.viewport().installEventFilter(self)
         content_layout.addWidget(self.scroll_area, 1)
 
         pager = QHBoxLayout()
@@ -125,6 +130,7 @@ class MainWindow(QMainWindow):
         self.filter_panel.filtersChanged.connect(self._on_filters_changed)
         self.prev_button.clicked.connect(self._previous_page)
         self.next_button.clicked.connect(self._next_page)
+        QTimer.singleShot(0, self._sync_columns)
 
     # ------------------------------------------------------------------
     # Загрузка и отображение каталога
@@ -151,8 +157,43 @@ class MainWindow(QMainWindow):
                 widget.setParent(None)
                 widget.deleteLater()
 
+    @staticmethod
+    def columns_for_width(width: int, card_width: int, spacing: int) -> int:
+        """Сколько карточек помещается в строку при заданной ширине."""
+        if width <= 0:
+            return 1
+        return max(1, (int(width) + int(spacing)) // (int(card_width) + int(spacing)))
+
+    def _compute_columns(self) -> int:
+        width = self.scroll_area.viewport().width()
+        if width <= 0:
+            width = self.scroll_area.width()
+        return self.columns_for_width(
+            width, MovieCardWidget.CARD_WIDTH, self.grid.horizontalSpacing()
+        )
+
+    def _sync_columns(self) -> None:
+        """Подстроить число колонок и размер страницы под ширину окна."""
+        columns = max(1, self._compute_columns())
+        if columns == self._grid_columns:
+            return
+        self._grid_columns = columns
+        self._page_size = columns * self.GRID_ROWS
+        self._refresh()
+
+    def _apply_column_stretch(self, columns: int) -> None:
+        for column in range(max(self._configured_columns, columns)):
+            self.grid.setColumnStretch(column, 1 if column < columns else 0)
+        self._configured_columns = columns
+
+    def eventFilter(self, obj, event) -> bool:  # type: ignore[override]
+        if obj is self.scroll_area.viewport() and event.type() == QEvent.Type.Resize:
+            QTimer.singleShot(0, self._sync_columns)
+        return super().eventFilter(obj, event)
+
     def _show_catalog_error(self, error: Exception) -> None:
         self._clear_grid()
+        self._apply_column_stretch(self._grid_columns)
         self.count_label.setText("Найдено фильмов: 0")
         self.page_label.setText("Страница 1 из 1")
         self.prev_button.setEnabled(False)
@@ -167,12 +208,12 @@ class MainWindow(QMainWindow):
         message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         message.setWordWrap(True)
         message.setMinimumHeight(220)
-        self.grid.addWidget(message, 0, 0, 1, self.GRID_COLUMNS)
+        self.grid.addWidget(message, 0, 0, 1, self._grid_columns)
 
     def _refresh(self) -> None:
         try:
             filters: MovieFilter = self.filter_panel.build_filter(
-                page=self.current_page, limit=self.PAGE_SIZE
+                page=self.current_page, limit=self._page_size
             )
             favorites_only = filters.favorites_only
             base = replace(filters, favorites_only=False)
@@ -188,13 +229,13 @@ class MainWindow(QMainWindow):
                 else:
                     matching = []
                 total = len(matching)
-                pages = max(1, ceil(total / self.PAGE_SIZE))
+                pages = max(1, ceil(total / self._page_size))
                 self.current_page = min(max(1, self.current_page), pages)
-                start = (self.current_page - 1) * self.PAGE_SIZE
-                movies = matching[start : start + self.PAGE_SIZE]
+                start = (self.current_page - 1) * self._page_size
+                movies = matching[start : start + self._page_size]
             else:
                 total = self.movie_repository.count_movies(base)
-                pages = max(1, ceil(total / self.PAGE_SIZE))
+                pages = max(1, ceil(total / self._page_size))
                 self.current_page = min(max(1, self.current_page), pages)
                 if total:
                     movies = self.movie_repository.get_movies(
@@ -216,6 +257,7 @@ class MainWindow(QMainWindow):
         self.next_button.setEnabled(self.current_page < self.total_pages)
 
         self._clear_grid()
+        self._apply_column_stretch(self._grid_columns)
         if not movies:
             empty = QLabel(
                 "Ничего не найдено.\nИзмените параметры поиска или сбросьте фильтры.",
@@ -224,7 +266,7 @@ class MainWindow(QMainWindow):
             empty.setObjectName("emptyState")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setMinimumHeight(220)
-            self.grid.addWidget(empty, 0, 0, 1, self.GRID_COLUMNS)
+            self.grid.addWidget(empty, 0, 0, 1, self._grid_columns)
             return
 
         for index, movie in enumerate(movies):
@@ -237,7 +279,10 @@ class MainWindow(QMainWindow):
             card.clicked.connect(self._open_movie)
             card.favoriteToggled.connect(self._on_favorite_toggled)
             self.grid.addWidget(
-                card, index // self.GRID_COLUMNS, index % self.GRID_COLUMNS
+                card,
+                index // self._grid_columns,
+                index % self._grid_columns,
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
             )
 
     # ------------------------------------------------------------------

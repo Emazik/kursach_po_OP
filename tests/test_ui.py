@@ -32,6 +32,12 @@ def _cards(window: MainWindow) -> list[MovieCardWidget]:
     return window.findChildren(MovieCardWidget)
 
 
+def test_responsive_grid_columns():
+    assert MainWindow.columns_for_width(1000, 198, 16) == 4
+    assert MainWindow.columns_for_width(1500, 198, 16) == 7
+    assert MainWindow.columns_for_width(0, 198, 16) == 1
+
+
 def test_filter_panel_build_filter(qapp, db_path):
     with MovieRepository(db_path) as movie_repo:
         panel = FilterPanel(movie_repo)

@@ -21,6 +21,8 @@ def _format_rating(value: float | None) -> str:
 class MovieCardWidget(QFrame):
     """Карточка фильма в каталоге: постер, название, год и рейтинг."""
 
+    CARD_WIDTH = 198
+
     clicked = Signal(int)
     favoriteToggled = Signal(int, bool)
 
@@ -35,7 +37,7 @@ class MovieCardWidget(QFrame):
         super().__init__(parent)
         self.movie = movie
         self.setObjectName("movieCard")
-        self.setFixedWidth(198)
+        self.setFixedWidth(self.CARD_WIDTH)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(
             f"Кинопоиск: {_format_rating(movie.kp_rating)}  ·  "
