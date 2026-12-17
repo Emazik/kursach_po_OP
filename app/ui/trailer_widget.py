@@ -10,6 +10,8 @@ from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app.paths import get_resources_dir
 
+TRAILER_BASE_URL = "https://movie-top500.local/"
+
 
 class TrailerWidget(QWidget):
     """Встраивает YouTube-плеер через локальный HTML-шаблон ``trailer.html``."""
@@ -77,7 +79,11 @@ class TrailerWidget(QWidget):
 
         template = self._load_template()
         html = template.replace("{{VIDEO_ID}}", self._video_id)
-        self._view.setHtml(html, QUrl("https://www.youtube.com"))
+        # Важно: базовый URL страницы не должен быть youtube.com.
+        # YouTube отклоняет iframe-встраивание с YouTube-Referer
+        # (в плеере появляется ошибка 152-4), поэтому используем
+        # нейтральный origin приложения.
+        self._view.setHtml(html, QUrl(TRAILER_BASE_URL))
         self._view.show()
         self._placeholder.hide()
         self._open_button.show()
